@@ -48,6 +48,8 @@
 
 本轮已选词：{{selected_terms}}。
 
+画像核心关键词：{{profile_core_keywords}}。
+
 ### 产品或服务描述
 
 {{persona_1}}

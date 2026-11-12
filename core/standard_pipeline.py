@@ -283,7 +283,7 @@ class StandardPathPipeline:
             raise StandardPathBlocked("STANDARD-011: 所有画像固定九项且每项800–1000字，请使用完整版")
         if "include_region_in_intent" in raw and not isinstance(raw["include_region_in_intent"], bool):
             raise StandardPathBlocked("STANDARD-017: include_region_in_intent must be a boolean")
-        list_fields = ("requested_keywords", "excluded_keywords", "approved_keywords", "user_personas")
+        list_fields = ("requested_keywords", "excluded_keywords", "approved_keywords", "user_personas", "profile_core_keywords")
         for field in list_fields:
             if field in raw and not isinstance(raw[field], list):
                 raise StandardPathBlocked(f"STANDARD-012: geo_preferences.{field} must be an array")
@@ -312,6 +312,7 @@ class StandardPathPipeline:
             "approved_keywords": deepcopy(raw.get("approved_keywords", [])),
             "user_personas": deepcopy(raw.get("user_personas", [])),
             "complete_personas": deepcopy(complete_personas),
+            "profile_core_keywords": deepcopy(raw.get("profile_core_keywords", [])),
         }
 
     def _intake_prescriptions(self, handoff):
@@ -373,6 +374,7 @@ class StandardPathPipeline:
             "vertical_business_requested": bool(self._preferences["vertical_business"]),
             "output_mode": self._preferences["output_mode"],
             "include_region_in_intent": self._preferences["include_region_in_intent"],
+            "profile_core_keywords": deepcopy(self._preferences["profile_core_keywords"]),
             "role": "EXECUTION_CONTEXT_ONLY",
         }
         self._record("company_context", "company_execution_context")

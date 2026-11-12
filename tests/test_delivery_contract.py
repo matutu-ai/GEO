@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from core.standard_pipeline import PERSONA_UNITS, StandardPathBlocked, StandardPathPipeline
+from core.profile_keywords import choose_profile_keywords
 from core.standard_renderer import render_standard
 from scripts.check_delivery import validate_delivery
 from scripts.package_skill import package_skill
@@ -48,6 +49,9 @@ class DeliveryContractTests(unittest.TestCase):
                 if mode != "仅词模式":
                     section = first.split("## 九大画像", 1)[1].split("## 待补资料", 1)[0]
                     self.assertEqual(len(re.findall(r"^### .+", section, re.M)), 9)
+                    self.assertRegex(section, r"画像核心关键词：[^\n]+。")
+                else:
+                    self.assertNotIn("画像核心关键词：", first)
 
     def test_structure_drift_is_rejected(self):
         report, _ = self.report()
@@ -56,6 +60,8 @@ class DeliveryContractTests(unittest.TestCase):
             report.replace("### 品牌故事", "### 搜索用户画像", 1),
             report.replace("### 客户评价", "### 创始人介绍", 1),
             report.replace("## 待补资料", "## 额外报告\n\n## 待补资料", 1),
+            report.replace("画像核心关键词：", "缺少核心关键词：", 1),
+            re.sub(r"^画像核心关键词：[^\n]+。$", "画像核心关键词：宽泛行业词、宽泛行业词。", report, count=1, flags=re.M),
             "```markdown\n" + report + "```",
         ]
         for invalid in invalid_reports:
@@ -75,6 +81,34 @@ class DeliveryContractTests(unittest.TestCase):
         artifacts["persona_plan"]["personas"][0]["name"] = "错误板块"
         with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
             render_standard(Path(directory), artifacts)
+
+    def test_profile_core_keywords_follow_brand_or_single_business_scope(self):
+        selected = [
+            {"keyword": "大作美居", "root_phrase": "大作美居", "keyword_type": "品牌词", "business_line": "床垫零售"},
+            {"keyword": "新房护脊床垫", "root_phrase": "护脊床垫", "keyword_type": "搜索词", "business_line": "床垫零售"},
+            {"keyword": "酒店床垫采购", "root_phrase": "酒店床垫", "keyword_type": "搜索词", "business_line": "酒店工程供货"},
+        ]
+        approved = [item["keyword"] for item in selected]
+        businesses = ["床垫零售", "酒店工程供货"]
+        products = [{"name": "护脊床垫"}, {"name": "工程床垫"}]
+        brand = choose_profile_keywords("大作美居", businesses, products, approved, selected)
+        vertical = choose_profile_keywords("大作美居", businesses, products, approved, selected, "酒店工程供货")
+        self.assertIn("大作美居", brand)
+        self.assertIn("酒店床垫", vertical)
+        self.assertNotIn("护脊床垫", vertical)
+        self.assertNotIn("大作美居", vertical)
+        self.assertEqual(len(vertical), len(set(vertical)))
+
+    def test_supplied_profile_core_keywords_keep_exact_words_and_reject_invalid(self):
+        company = load_json("complete-v4-company.json")
+        company["geo_preferences"] = {"profile_core_keywords": ["工业设备服务", "工业设备方案"]}
+        report, _ = self.report("仅画像模式", company)
+        self.assertIn("画像核心关键词：工业设备服务、工业设备方案。", report)
+        for invalid in (["重复词", "重复词"], ["过长的行业企业服务核心关键词示例词"], ["问句怎么选？"]):
+            with self.subTest(invalid=invalid):
+                company["geo_preferences"]["profile_core_keywords"] = invalid
+                with self.assertRaises(ValueError):
+                    self.report("仅画像模式", company)
 
     def test_customer_brand_and_query_roots_are_not_replaced_by_product_brand(self):
         company = load_json("complete-v4-company.json")

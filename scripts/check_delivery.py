@@ -8,6 +8,23 @@ from pathlib import Path
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "delivery.md"
 OUTPUT_MODES = ("完整模式", "仅词模式", "仅画像模式")
 DELIVERY_MODES = ("简约版", "完整版")
+_INVALID_CORE_WORD = re.compile(r"[\s，,、；;。？！?!：:|｜/\\()（）\[\]【】]")
+_CORE_PLACEHOLDERS = {"待补", "待确认", "未知", "无", "未选择"}
+
+
+def validate_profile_keywords(words):
+    if not isinstance(words, list) or not 1 <= len(words) <= 10:
+        raise ValueError("画像核心关键词须为1–10个产品、服务或品牌名称")
+    seen = set()
+    for word in words:
+        if (not isinstance(word, str) or not 2 <= len(word) <= 15
+                or _INVALID_CORE_WORD.search(word) or word in _CORE_PLACEHOLDERS):
+            raise ValueError(f"画像核心关键词须为2–15字的简短名称：{word!r}")
+        key = word.casefold()
+        if key in seen:
+            raise ValueError(f"画像核心关键词重复：{word}")
+        seen.add(key)
+    return words
 
 
 def delivery_template(output_mode="仅词模式"):
@@ -58,6 +75,13 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
         selected = re.search(r"^本轮已选词：(.+)。$", section, re.M)
         if not selected or selected.group(1).strip() in ("待补", "—", "无", "未选择"):
             raise ValueError("DELIVERY-011: 生成画像前须记录用户已选词")
+        core = re.search(r"^画像核心关键词：(.+)。$", section, re.M)
+        if not core:
+            raise ValueError("DELIVERY-012: 画像须与核心关键词一起交付")
+        try:
+            validate_profile_keywords(core.group(1).split("、"))
+        except ValueError as exc:
+            raise ValueError(f"DELIVERY-012: {exc}") from exc
         bodies = re.split(r"^### .+\n", section, flags=re.M)[1:]
         for body in bodies:
             if not body.strip():

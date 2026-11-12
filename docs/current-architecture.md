@@ -11,7 +11,7 @@ GEO-BD Handoff / Manual Prescription + Confirmed Company Facts
 → 单份 GEO 关键词与画像.md
 ```
 
-Standard 对外按 `templates/delivery.md` 分阶段输出。首轮四类两列词表；选定后输出固定九大画像，章首记录已选词。搜索角色卡、来源与确认状态保留在内部。内容、信源建设、发布和真实平台验证不属于默认主交付。
+Standard 对外按 `templates/delivery.md` 分阶段输出。首轮四类两列词表；选定后同份输出画像核心关键词与固定九大画像，章首记录已选词。品牌画像与单一垂直业务画像分别按已确认范围提取核心关键词，最多10个、每个2–15字；这不是第十项画像。搜索角色卡、来源与确认状态保留在内部。内容、信源建设、发布和真实平台验证不属于默认主交付。
 
 独立 Skill 与程序读取同一交付模板，交付前调用同一 `scripts/check_delivery.py`。仓库是唯一编辑源，`scripts/package_skill.py` 从源码同步本机安装与客户分发包。独立 Skill 按事实生成内容，程序按现有输入合同执行；两种入口的章节和表头一致。
 

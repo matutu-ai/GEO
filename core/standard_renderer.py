@@ -3,6 +3,7 @@
 import re
 
 from core.keyword_terms import confirmed_region_terms
+from core.profile_keywords import choose_profile_keywords
 from scripts.check_delivery import delivery_template, validate_delivery
 
 
@@ -95,6 +96,11 @@ def render_standard(output_dir, artifacts):
         "profile_scope": f"业务画像｜{_cell(vertical)}" if vertical else "品牌画像",
         "delivery_mode": delivery_mode,
         "selected_terms": "；".join(_cell(word) for word in approved),
+        "profile_core_keywords": "、".join(choose_profile_keywords(
+            company, businesses, artifacts["product_context"]["products"], approved,
+            artifacts["keyword_matrix"]["keywords"], vertical,
+            context.get("profile_core_keywords"),
+        )) if output_mode != "仅词模式" else "",
         "next_step": _cell(guidance["next_prompt"]),
     }
     for kind, slot in KEYWORD_SLOTS.items():
