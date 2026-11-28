@@ -99,6 +99,38 @@ class DeliveryContractTests(unittest.TestCase):
         self.assertNotIn("大作美居", vertical)
         self.assertEqual(len(vertical), len(set(vertical)))
 
+    def test_mixed_materials_preserve_facts_and_full_sections_in_one_delivery(self):
+        company = load_json("complete-v4-company.json")
+        bodies = {name: name + "仅用于字数验收的合成文本。" * 68 for name in PERSONA_UNITS}
+        bodies["客户案例"] = "已确认有设备交付项目。"
+        del bodies["创始人介绍"]
+        company.pop("founder", None)
+        company["geo_preferences"] = {
+            "complete_personas": bodies,
+            "persona_material_gaps": {"客户案例": "缺少项目背景、交付过程及可核验结果"},
+        }
+        report, artifacts = self.report("仅画像模式", company)
+        self.assertIn(bodies["产品或服务描述"], report)
+        self.assertIn("已确认有设备交付项目。", report)
+        self.assertIn("资料状态：资料不足；待补资料：缺少项目背景", report)
+        self.assertIn("资料状态：资料缺失；待补资料：请提供创始人介绍", report)
+        self.assertIn("本次画像含待补项", artifacts["guided_next_steps"]["next_prompt"])
+        with self.assertRaises(ValueError):
+            validate_delivery(report.replace("资料状态：资料不足；待补资料：缺少项目背景、交付过程及可核验结果", ""), "仅画像模式")
+
+    def test_short_body_requires_explicit_material_gap_and_long_body_still_fails(self):
+        company = load_json("complete-v4-company.json")
+        bodies = {name: "验收文本。" * 180 for name in PERSONA_UNITS}
+        bodies["客户案例"] = "短案例。"
+        company["geo_preferences"] = {"complete_personas": bodies}
+        with self.assertRaises(StandardPathBlocked):
+            self.report("仅画像模式", company)
+        company["geo_preferences"]["persona_material_gaps"] = {"客户案例": "缺少项目交付过程和可核验结果"}
+        self.report("仅画像模式", company)
+        bodies["客户案例"] = "超长正文。" * 250
+        with self.assertRaises(StandardPathBlocked):
+            self.report("仅画像模式", company)
+
     def test_supplied_profile_core_keywords_keep_exact_words_and_reject_invalid(self):
         company = load_json("complete-v4-company.json")
         company["geo_preferences"] = {"profile_core_keywords": ["工业设备服务", "工业设备方案"]}

@@ -47,7 +47,7 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
     if delivery_mode not in DELIVERY_MODES:
         raise ValueError("DELIVERY-002: 未知画像详略")
     if output_mode != "仅词模式" and delivery_mode != "完整版":
-        raise ValueError("DELIVERY-002: 所有画像必须使用完整版，每项800–1000字")
+        raise ValueError("DELIVERY-002: 所有画像必须使用完整版，资料充足的每项800–1000字")
     expected = re.findall(r"^#{2,6} .+$", template, re.M)
     actual = re.findall(r"^#{2,6} .+$", text, re.M)
     if actual != expected or len(re.findall(r"^# .+$", text, re.M)) != 1:
@@ -85,10 +85,18 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
         bodies = re.split(r"^### .+\n", section, flags=re.M)[1:]
         for body in bodies:
             if not body.strip():
-                raise ValueError("DELIVERY-009: 画像板块为空，简约版缺项应写待补")
-            length = len("".join(body.replace("\\|", "|").split()))
-            if not 800 <= length <= 1000:
-                raise ValueError(f"DELIVERY-010: 每项画像必须800–1000字，当前{length}字")
+                raise ValueError("DELIVERY-009: 画像板块为空，缺项须说明待补资料")
+            body = body.strip()
+            gap = re.match(r"^资料状态：(资料不足|资料缺失)；待补资料：([^\n]+)(?:\n|$)", body)
+            if gap and len(gap.group(2).strip()) < 5:
+                raise ValueError("DELIVERY-013: 须说明具体缺失资料")
+            content = body[gap.end():].strip() if gap else body
+            length = len("".join(content.replace("\\|", "|").split()))
+            if length > 1000 or (not gap and length < 800):
+                raise ValueError(f"DELIVERY-010: 资料充足的每项必须800–1000字，当前{length}字；不足须标具体缺口")
+            if gap and ((gap.group(1) == "资料缺失" and content)
+                        or (gap.group(1) == "资料不足" and not content)):
+                raise ValueError("DELIVERY-013: 资料不足须保留已知事实，完全缺失须标资料缺失")
 
 
 def main():

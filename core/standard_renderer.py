@@ -29,6 +29,10 @@ def _cell(value):
 
 
 def _persona_summary(persona, full=False):
+    content = "；".join(persona["confirmed_content"])
+    if persona["unknown_content"]:
+        state = "资料不足" if content else "资料缺失"
+        return f"资料状态：{state}；待补资料：{'；'.join(persona['unknown_content'])}\n\n{content}"
     if persona["status"] != "READY":
         return "待补：需企业提供真实佐证。"
     if full:
@@ -137,9 +141,9 @@ def render_standard(output_dir, artifacts):
         for index, name in enumerate(names, start=1):
             persona = by_name[name]
             summary = _persona_summary(persona, True)
-            slots[f"persona_{index}"] = _cell(summary)
-            if persona["status"] != "READY":
-                notes.append(f"{persona['name']}：待补对应业务的已确认资料。")
+            slots[f"persona_{index}"] = summary.replace("|", "\\|")
+            if persona["unknown_content"]:
+                notes.append(f"{persona['name']}：{'；'.join(persona['unknown_content'])}")
     slots["missing"] = "\n".join(f"- {note}" for note in dict.fromkeys(notes)) or "暂无待补资料。"
     report = re.sub(r"\{\{(\w+)\}\}", lambda match: slots[match[1]], template)
     validate_delivery(report, output_mode, delivery_mode)

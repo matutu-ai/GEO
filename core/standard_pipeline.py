@@ -280,7 +280,7 @@ class StandardPathPipeline:
         if output_mode not in ("完整模式", "仅词模式", "仅画像模式"):
             raise StandardPathBlocked("STANDARD-014: output_mode must be 完整模式, 仅词模式 or 仅画像模式")
         if output_mode != "仅词模式" and delivery_mode != "完整版":
-            raise StandardPathBlocked("STANDARD-011: 所有画像固定九项且每项800–1000字，请使用完整版")
+            raise StandardPathBlocked("STANDARD-011: 所有画像固定九项，资料充足的每项800–1000字，请使用完整版")
         if "include_region_in_intent" in raw and not isinstance(raw["include_region_in_intent"], bool):
             raise StandardPathBlocked("STANDARD-017: include_region_in_intent must be a boolean")
         list_fields = ("requested_keywords", "excluded_keywords", "approved_keywords", "user_personas", "profile_core_keywords")
@@ -300,6 +300,11 @@ class StandardPathPipeline:
             raise StandardPathBlocked(
                 f"STANDARD-019: complete_personas contains unsupported sections: {unknown_personas}"
             )
+        material_gaps = raw.get("persona_material_gaps", {})
+        if (not isinstance(material_gaps, dict) or set(material_gaps) - set(PERSONA_UNITS)
+                or any(not isinstance(v, str) or len(v.strip()) < 5 or "\n" in v
+                       for v in material_gaps.values())):
+            raise StandardPathBlocked("STANDARD-024: persona_material_gaps 须按九项名称填写具体缺失资料")
         return {
             "provided": "geo_preferences" in company_data,
             "delivery_mode": delivery_mode,
@@ -312,6 +317,7 @@ class StandardPathPipeline:
             "approved_keywords": deepcopy(raw.get("approved_keywords", [])),
             "user_personas": deepcopy(raw.get("user_personas", [])),
             "complete_personas": deepcopy(complete_personas),
+            "persona_material_gaps": deepcopy(material_gaps),
             "profile_core_keywords": deepcopy(raw.get("profile_core_keywords", [])),
         }
 
@@ -693,7 +699,10 @@ class StandardPathPipeline:
                     fact_ids.append(fact["fact_id"])
             if _present(complete_personas.get(name)):
                 values = [str(complete_personas[name]).strip()]
-            ready = bool(values)
+            gap = self._preferences["persona_material_gaps"].get(name, "")
+            if not values and not gap:
+                gap = f"请提供{name}对应的真实资料与来源"
+            ready = bool(values) and not gap
             missing_materials.extend(
                 field for field in mappings[name]
                 if facts[field]["status"] == "CONFIRMED" and not _present(facts[field]["value"])
@@ -702,10 +711,10 @@ class StandardPathPipeline:
             personas.append({
                 "persona_id": f"PERSONA-{index:03d}",
                 "name": name,
-                "focus": "；".join(values) if ready else "NOT_IMPLEMENTED：缺少已确认资料，不生成未经确认内容",
+                "focus": "；".join(values) if values else "NOT_IMPLEMENTED：缺少已确认资料，不生成未经确认内容",
                 "status": "READY" if ready else "NOT_IMPLEMENTED",
                 "confirmed_content": values,
-                "unknown_content": [] if ready else ["【需企业提供真实佐证】"],
+                "unknown_content": [gap] if gap else [],
                 "missing_materials": missing_materials,
                 "forbidden_claims": ["未绑定事实来源的案例、评价、资质和数据不得对外发布"],
                 "fact_ids": sorted(set(fact_ids)) or [facts["company_name"]["fact_id"]],
@@ -716,12 +725,13 @@ class StandardPathPipeline:
             invalid = [
                 f"{item['name']}={_content_length('；'.join(item['confirmed_content']))}字"
                 for item in personas
-                if item["status"] != "READY"
-                or not 800 <= _content_length("；".join(item["confirmed_content"])) <= 1000
+                if _content_length("；".join(item["confirmed_content"])) > 1000
+                or (not item["unknown_content"]
+                    and _content_length("；".join(item["confirmed_content"])) < 800)
             ]
             if invalid:
                 raise StandardPathBlocked(
-                    "STANDARD-021: 完整版九大画像每项必须为800-1000字；不合规："
+                    "STANDARD-021: 资料充足的每项必须为800-1000字；资料不足须说明具体缺口；正文不得超1000字。不合规："
                     + "、".join(invalid)
                 )
         payload = {
@@ -848,12 +858,14 @@ class StandardPathPipeline:
         already_selected = bool(preferences["approved_keywords"])
         stage = "profile_choice" if selecting and already_selected else "keyword_selection" if selecting else "delivery_complete"
         next_prompt = (
-            "已记录所选词，请选择：品牌画像，或业务画像＋业务名称；默认九项每项800–1000字。"
+            "已记录所选词，请选择：品牌画像，或业务画像＋业务名称；九项中资料充足的每项800–1000字，不足项标具体缺口。"
             if selecting and already_selected else
-            "请选择已有词，或直接补充你想做的词（没有现成词也可描述需求），并指定品牌画像或业务画像＋业务名称；补充词先核对业务与表达，明确选定后生成九项画像，每项800–1000字。"
+            "请选择已有词，或直接补充你想做的词（没有现成词也可描述需求），并指定品牌画像或业务画像＋业务名称；明确选定后生成九项画像，资料充足的每项800–1000字，不足项保留事实并标具体缺口。"
             if selecting else
             "下一步建议：前期选1个品牌词和2–3个业务搜索词。新闻媒体：单个品牌词包20篇、每个业务搜索词包20篇；商业媒体、第三方分站、自媒体等其他媒体：品牌词、搜索词、问答词、意图场景词中每个单独词包每周期100–200篇。请选择：1按此规划，2调整词或篇数，3暂缓。"
         )
+        if not selecting and any(item["unknown_content"] for item in persona_payload["personas"]):
+            next_prompt = "本次画像含待补项。请按文末清单补充资料，或指定先使用资料完整的板块；补齐后对应项扩写至800–1000字。"
         stages = [
             {
                 "stage_id": stage,
