@@ -109,7 +109,7 @@ def main():
         validate_delivery(args.file.read_text(encoding="utf-8"), args.output_mode, args.delivery_mode)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
-    print("PASS: 交付结构与所选模式一致")
+    print("PASS: 格式与字数符合所选模式；不代表事实与业务范围核验通过")
 
 
 if __name__ == "__main__":
