@@ -83,20 +83,23 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
         except ValueError as exc:
             raise ValueError(f"DELIVERY-012: {exc}") from exc
         bodies = re.split(r"^### .+\n", section, flags=re.M)[1:]
-        for body in bodies:
-            if not body.strip():
-                raise ValueError("DELIVERY-009: 画像板块为空，缺项须说明待补资料")
+        names = re.findall(r"^### (.+)$", section, re.M)
+        missing = text.split("## 待补资料\n", 1)[1].split("\n## 下一步建议", 1)[0]
+        gaps = {}
+        for name, state, detail in re.findall(r"^- ([^｜\n]+)｜(资料不足|资料缺失)：([^\n]*)$", missing, re.M):
+            if name not in names or name in gaps or len(detail.strip()) < 5:
+                raise ValueError("DELIVERY-013: 文末须按画像名称填写唯一、具体的资料缺口")
+            gaps[name] = state
+        for name, body in zip(names, bodies):
             body = body.strip()
-            gap = re.match(r"^资料状态：(资料不足|资料缺失)；待补资料：([^\n]+)(?:\n|$)", body)
-            if gap and len(gap.group(2).strip()) < 5:
-                raise ValueError("DELIVERY-013: 须说明具体缺失资料")
-            content = body[gap.end():].strip() if gap else body
-            length = len("".join(content.replace("\\|", "|").split()))
-            if length > 1000 or (not gap and length < 800):
-                raise ValueError(f"DELIVERY-010: 资料充足的每项必须800–1000字，当前{length}字；不足须标具体缺口")
-            if gap and ((gap.group(1) == "资料缺失" and content)
-                        or (gap.group(1) == "资料不足" and not content)):
-                raise ValueError("DELIVERY-013: 资料不足须保留已知事实，完全缺失须标资料缺失")
+            if re.search(r"资料状态[：:]|待补资料[：:]", body):
+                raise ValueError("DELIVERY-014: 状态和待补说明只能写在文末，不能进入画像正文")
+            state = gaps.get(name)
+            length = len("".join(body.replace("\\|", "|").split()))
+            if length > 1000 or (not state and length < 800):
+                raise ValueError(f"DELIVERY-010: {name}资料充足时须800–1000字，当前{length}字；不足须在文末列具体缺口")
+            if (state == "资料缺失" and body) or (state == "资料不足" and not body):
+                raise ValueError("DELIVERY-013: 资料不足项保留事实正文，完全缺失项正文留空，状态只写文末")
 
 
 def main():

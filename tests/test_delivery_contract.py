@@ -112,11 +112,17 @@ class DeliveryContractTests(unittest.TestCase):
         report, artifacts = self.report("仅画像模式", company)
         self.assertIn(bodies["产品或服务描述"], report)
         self.assertIn("已确认有设备交付项目。", report)
-        self.assertIn("资料状态：资料不足；待补资料：缺少项目背景", report)
-        self.assertIn("资料状态：资料缺失；待补资料：请提供创始人介绍", report)
+        section = report.split("## 九大画像\n", 1)[1].split("## 待补资料", 1)[0]
+        self.assertNotIn("资料状态", section)
+        self.assertNotIn("缺少项目背景", section)
+        self.assertEqual(section.split("### 创始人介绍\n", 1)[1].strip(), "")
+        self.assertIn("- 客户案例｜资料不足：缺少项目背景", report)
+        self.assertIn("- 创始人介绍｜资料缺失：请提供创始人介绍", report)
         self.assertIn("本次画像含待补项", artifacts["guided_next_steps"]["next_prompt"])
         with self.assertRaises(ValueError):
-            validate_delivery(report.replace("资料状态：资料不足；待补资料：缺少项目背景、交付过程及可核验结果", ""), "仅画像模式")
+            validate_delivery(report.replace("- 客户案例｜资料不足：缺少项目背景、交付过程及可核验结果", ""), "仅画像模式")
+        with self.assertRaisesRegex(ValueError, "不能进入画像正文"):
+            validate_delivery(report.replace("已确认有设备交付项目。", "资料状态：资料不足；待补资料：缺少项目交付材料\n\n已确认有设备交付项目。"), "仅画像模式")
 
     def test_short_body_requires_explicit_material_gap_and_long_body_still_fails(self):
         company = load_json("complete-v4-company.json")
