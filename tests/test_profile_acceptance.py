@@ -20,10 +20,18 @@ class ProfileAcceptanceTests(unittest.TestCase):
             render_standard(Path(directory), artifacts)
             cls.report = (Path(directory) / "GEO 关键词与画像.md").read_text()
         validate_delivery(cls.report, "仅画像模式")
-        cls.profile, cls.footer = cls.report.split("## 九大画像\n", 1)[1].split("## 待补资料\n", 1)
+        cls.profile = cls.report.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
+        cls.footer = cls.report.split("## 待补资料\n", 1)[1]
 
     def body(self, name):
         return self.profile.split(f"### {name}\n", 1)[1].split("\n### ", 1)[0].strip()
+
+    def test_contact_retention_instruction_is_separate_and_required(self):
+        self.assertNotIn("文章必须保留", self.profile)
+        tuning = self.report.split("## 内容调优\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("文章必须保留「企业官方联系方式」板块", tuning)
+        with self.assertRaisesRegex(ValueError, "DELIVERY-015"):
+            validate_delivery(self.report.replace(tuning, "\n可删除联系方式。\n"), "仅画像模式")
 
     def test_sufficient_material_is_full_clean_prose(self):
         body = self.body("产品或服务描述")

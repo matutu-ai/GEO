@@ -129,7 +129,7 @@ def render_standard(output_dir, artifacts):
                 + "。请按本轮目标选词；未明确选择的候选词不会进入画像。"
             )
     if output_mode != "仅词模式":
-        profile_template = template.split("## 九大画像\n", 1)[1].split("## 待补资料", 1)[0]
+        profile_template = template.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
         names = re.findall(r"^### (.+)$", profile_template, re.M)
         personas = artifacts["persona_plan"]["personas"]
         by_name = {item["name"]: item for item in personas}

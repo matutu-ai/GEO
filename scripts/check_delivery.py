@@ -71,7 +71,11 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
                 if not keyword or not root:
                     raise ValueError("DELIVERY-008: 推荐词或短词根缺失")
     if output_mode != "仅词模式":
-        section = text.split("## 九大画像\n", 1)[1].split("\n## 待补资料", 1)[0]
+        section = text.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
+        tuning = text.split("## 内容调优\n", 1)[1].split("\n## ", 1)[0]
+        expected_tuning = template.split("## 内容调优\n", 1)[1].split("\n## ", 1)[0]
+        if "".join(tuning.split()) != "".join(expected_tuning.split()):
+            raise ValueError("DELIVERY-015: 内容调优须保留模板固定的企业官方联系方式要求")
         selected = re.search(r"^本轮已选词：(.+)。$", section, re.M)
         if not selected or selected.group(1).strip() in ("待补", "—", "无", "未选择"):
             raise ValueError("DELIVERY-011: 生成画像前须记录用户已选词")

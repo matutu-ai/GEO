@@ -47,11 +47,13 @@ class DeliveryContractTests(unittest.TestCase):
                 if mode != "仅画像模式":
                     self.assertEqual(first.count("| 推荐词 | 短词根 |"), 4)
                 if mode != "仅词模式":
-                    section = first.split("## 九大画像", 1)[1].split("## 待补资料", 1)[0]
+                    section = first.split("## 九大画像", 1)[1].split("\n## ", 1)[0]
+                    self.assertIn("## 内容调优", first)
                     self.assertEqual(len(re.findall(r"^### .+", section, re.M)), 9)
                     self.assertRegex(section, r"画像核心关键词：[^\n]+。")
                 else:
                     self.assertNotIn("画像核心关键词：", first)
+                    self.assertNotIn("## 内容调优", first)
 
     def test_structure_drift_is_rejected(self):
         report, _ = self.report()
@@ -112,7 +114,7 @@ class DeliveryContractTests(unittest.TestCase):
         report, artifacts = self.report("仅画像模式", company)
         self.assertIn(bodies["产品或服务描述"], report)
         self.assertIn("已确认有设备交付项目。", report)
-        section = report.split("## 九大画像\n", 1)[1].split("## 待补资料", 1)[0]
+        section = report.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("资料状态", section)
         self.assertNotIn("缺少项目背景", section)
         self.assertEqual(section.split("### 创始人介绍\n", 1)[1].strip(), "")
