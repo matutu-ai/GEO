@@ -16,6 +16,7 @@ class ProfileAcceptanceTests(unittest.TestCase):
         handoff = load_json("geo-bd-handoff-v1.json")
         handoff["company_name"] = cls.company["company_name"]
         artifacts, _ = StandardPathPipeline().run(handoff, cls.company)
+        cls.guidance = artifacts["guided_next_steps"]
         with tempfile.TemporaryDirectory() as directory:
             render_standard(Path(directory), artifacts)
             cls.report = (Path(directory) / "GEO 关键词与画像.md").read_text()
@@ -38,7 +39,7 @@ class ProfileAcceptanceTests(unittest.TestCase):
         self.assertTrue(800 <= len("".join(body.split())) <= 1000)
         self.assertEqual(body, self.company["geo_preferences"]["complete_personas"]["产品或服务描述"])
         self.assertNotIn("资料状态", self.profile)
-        self.assertNotIn("待补资料", self.profile)
+        self.assertNotIn("待补资料", self.profile.split("### 产品或服务描述", 1)[1])
         self.assertIn("目标客户：家庭聚餐组织者；产品/服务：预约鹅菜套餐", self.report)
 
     def test_partial_material_keeps_facts_and_moves_gaps_to_footer(self):
@@ -53,6 +54,15 @@ class ProfileAcceptanceTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.body(name), "")
                 self.assertIn(f"- {name}｜资料缺失：", self.footer)
+
+    def test_incomplete_profile_cannot_claim_full_delivery(self):
+        self.assertIn("交付状态：待补资料稿。", self.report)
+        self.assertNotIn("详略：完整版", self.report)
+        self.assertEqual(self.guidance["current_stage"], "profile_materials_pending")
+        self.assertEqual(self.guidance["recommended_next_stage"], "material_completion")
+        for replacement in ("交付状态：完整版。", "详略：完整版。", ""):
+            with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, "DELIVERY-016"):
+                validate_delivery(self.report.replace("交付状态：待补资料稿。", replacement), "仅画像模式")
 
 
 if __name__ == "__main__":

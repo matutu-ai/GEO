@@ -104,6 +104,10 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
                 raise ValueError(f"DELIVERY-010: {name}资料充足时须800–1000字，当前{length}字；不足须在文末列具体缺口")
             if (state == "资料缺失" and body) or (state == "资料不足" and not body):
                 raise ValueError("DELIVERY-013: 资料不足项保留事实正文，完全缺失项正文留空，状态只写文末")
+        expected_status = "待补资料稿" if gaps else "完整版"
+        status_lines = re.findall(r"^画像范围：[^\n]+；交付状态：([^\n]+)。$", section, re.M)
+        if status_lines != [expected_status]:
+            raise ValueError(f"DELIVERY-016: 画像交付状态须为{expected_status}，有缺口不得标为完整版")
 
 
 def main():

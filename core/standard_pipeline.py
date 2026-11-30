@@ -855,8 +855,9 @@ class StandardPathPipeline:
     def _guidance_projection(self, intake, strategy_payload, fact_packet, keyword_payload, persona_payload, user_persona_payload):
         preferences = self._preferences
         selecting = preferences["output_mode"] == "仅词模式"
+        incomplete = not selecting and any(item["unknown_content"] for item in persona_payload["personas"])
         already_selected = bool(preferences["approved_keywords"])
-        stage = "profile_choice" if selecting and already_selected else "keyword_selection" if selecting else "delivery_complete"
+        stage = "profile_choice" if selecting and already_selected else "keyword_selection" if selecting else "profile_materials_pending" if incomplete else "delivery_complete"
         next_prompt = (
             "已记录所选词，请选择：品牌画像，或业务画像＋业务名称；九项中资料充足的每项800–1000字，不足项标具体缺口。"
             if selecting and already_selected else
@@ -864,16 +865,16 @@ class StandardPathPipeline:
             if selecting else
             "下一步建议：前期选1个品牌词和2–3个业务搜索词。新闻媒体：单个品牌词包20篇、每个业务搜索词包20篇；商业媒体、第三方分站、自媒体等其他媒体：品牌词、搜索词、问答词、意图场景词中每个单独词包每周期100–200篇。请选择：1按此规划，2调整词或篇数，3暂缓。"
         )
-        if not selecting and any(item["unknown_content"] for item in persona_payload["personas"]):
-            next_prompt = "本次画像含待补项。请按文末清单补充资料，或指定先使用资料完整的板块；补齐后对应项扩写至800–1000字。"
+        if incomplete:
+            next_prompt = "本次画像含待补项，交付为待补资料稿。请按文末清单一次补充所缺资料，或指定先使用资料完整的板块；补齐后各项扩写至800–1000字，九项均完成后再交付完整版。"
         stages = [
             {
                 "stage_id": stage,
                 "name": "选词后生成画像" if selecting else "画像交付",
-                "status": "NEEDS_CONFIRMATION" if selecting else "COMPLETE",
+                "status": "NEEDS_CONFIRMATION" if selecting or incomplete else "COMPLETE",
                 "prompt": next_prompt,
                 "recommendation": "一次选定词与画像范围；不逐词、逐板块重复确认。",
-                "requires_user_confirmation": selecting,
+                "requires_user_confirmation": selecting or incomplete,
             },
         ]
         payload = {
@@ -883,9 +884,9 @@ class StandardPathPipeline:
             "delivery_mode": preferences["delivery_mode"],
             "vertical_business": preferences["vertical_business"] or _first_text(fact_packet["fact_map"]["main_businesses"]["value"]),
             "current_stage": stage,
-            "recommended_next_stage": "persona_generation" if selecting else "geo_training_operations",
+            "recommended_next_stage": "persona_generation" if selecting else "material_completion" if incomplete else "geo_training_operations",
             "next_prompt": next_prompt,
-            "decision_required": selecting,
+            "decision_required": selecting or incomplete,
             "keyword_review": {
                 "client_requested": [
                     item if isinstance(item, str) else item.get("keyword", "")

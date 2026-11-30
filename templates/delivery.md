@@ -44,7 +44,7 @@
 
 ## 九大画像
 
-画像范围：{{profile_scope}}；详略：{{delivery_mode}}。
+画像范围：{{profile_scope}}；交付状态：{{profile_delivery_status}}。
 
 本轮已选词：{{selected_terms}}。
 

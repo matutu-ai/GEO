@@ -55,6 +55,20 @@ class DeliveryContractTests(unittest.TestCase):
                     self.assertNotIn("画像核心关键词：", first)
                     self.assertNotIn("## 内容调优", first)
 
+    def test_full_status_requires_all_nine_sections_without_gaps(self):
+        # Synthetic text tests the length/status contract, not factual sufficiency.
+        report, artifacts = self.report("仅画像模式")
+        self.assertIn("交付状态：完整版。", report)
+        self.assertEqual(artifacts["guided_next_steps"]["current_stage"], "delivery_complete")
+        with self.assertRaisesRegex(ValueError, "DELIVERY-016"):
+            validate_delivery(report.replace("交付状态：完整版。", "交付状态：待补资料稿。"), "仅画像模式")
+        company = load_json("complete-v4-company.json")
+        company["geo_preferences"] = {"persona_material_gaps": {"客户案例": "缺少客户结果和授权证明材料"}}
+        draft, _ = self.report("仅画像模式", company)
+        self.assertIn("交付状态：待补资料稿。", draft)
+        with self.assertRaisesRegex(ValueError, "DELIVERY-016"):
+            validate_delivery(draft.replace("交付状态：待补资料稿。", "交付状态：完整版。"), "仅画像模式")
+
     def test_structure_drift_is_rejected(self):
         report, _ = self.report()
         invalid_reports = [

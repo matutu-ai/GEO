@@ -362,7 +362,7 @@ class StandardPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             render_standard(Path(directory), artifacts)
             report = (Path(directory) / "GEO 关键词与画像.md").read_text(encoding="utf-8")
-        self.assertIn("画像范围：品牌画像；详略：完整版", report)
+        self.assertIn("画像范围：品牌画像；交付状态：完整版", report)
         self.assertIn(complete_text, report)
 
     def test_18db_complete_persona_rejects_content_over_1000_chars(self):

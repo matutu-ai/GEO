@@ -135,6 +135,10 @@ def render_standard(output_dir, artifacts):
         by_name = {item["name"]: item for item in personas}
         if len(personas) != len(names) or set(by_name) != set(names):
             raise ValueError("STANDARD_RENDER-004: persona names must match the fixed nine sections")
+        slots["profile_delivery_status"] = (
+            "待补资料稿" if any(item["unknown_content"] or item["status"] != "READY" for item in personas)
+            else "完整版"
+        )
         for index, name in enumerate(names, start=1):
             persona = by_name[name]
             summary = _persona_summary(persona, True)
