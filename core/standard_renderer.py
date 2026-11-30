@@ -87,7 +87,7 @@ def render_standard(output_dir, artifacts):
         "summary": "\n".join([
             f"- 主体：{_cell(company)}；主营业务：{_cell(vertical or _text(businesses))}。",
             f"- 本轮选词业务：{_cell(selected)}；定位：{_cell(values['positioning'])}。",
-            f"- 目标客户：{_cell('待核对指定业务人群' if vertical else _text(values['target_customers']))}；产品/服务：{_cell('待核对指定业务产品' if vertical else _text(artifacts['product_context']['products']))}。",
+            f"- 目标客户：{_cell('待核对指定业务人群' if vertical and len(businesses) > 1 else _text(values['target_customers']))}；产品/服务：{_cell('待核对指定业务产品' if vertical and len(businesses) > 1 else _text(artifacts['product_context']['products']))}。",
             f"- 输出模式：{output_mode}。",
         ]),
         "keyword_note": (

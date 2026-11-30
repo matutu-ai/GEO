@@ -80,6 +80,8 @@ Legacy 继续保留协议、Schema 和回归测试，但不进入默认用户流
 
 ## 验证
 
+画像相关更新必须执行 `python3 -m unittest tests.test_profile_acceptance`，并阅读实际输出。该验收使用 [虚构案例资料](tests/fixtures/profile-copy-demo.json)，同时覆盖充足、不足和缺失三种状态。修改范围与正文边界见 [维护约束](AGENTS.md)。
+
 ```bash
 python3 -m pip install -r requirements.txt
 python3 tests/run_tests.py

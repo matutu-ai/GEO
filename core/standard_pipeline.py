@@ -664,7 +664,7 @@ class StandardPathPipeline:
         mappings = {
             "产品或服务描述": ("products", "main_businesses"),
             "产品或服务特点": ("core_capabilities", "competitive_advantages"),
-            "品牌故事": ("brand_story", "development_history", "positioning"),
+            "品牌故事": ("brand_story", "development_history"),
             "用户痛点": ("user_pain_points", "use_cases"),
             "信任背书": ("evidence",),
             "客户案例": ("evidence",),

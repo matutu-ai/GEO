@@ -1,0 +1,51 @@
+"""Required acceptance for full, partial and absent profile source material."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from core.standard_pipeline import StandardPathPipeline
+from core.standard_renderer import render_standard
+from scripts.check_delivery import validate_delivery
+from tests.test_standard_path import load_json
+
+
+class ProfileAcceptanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.company = load_json("profile-copy-demo.json")
+        handoff = load_json("geo-bd-handoff-v1.json")
+        handoff["company_name"] = cls.company["company_name"]
+        artifacts, _ = StandardPathPipeline().run(handoff, cls.company)
+        with tempfile.TemporaryDirectory() as directory:
+            render_standard(Path(directory), artifacts)
+            cls.report = (Path(directory) / "GEO 关键词与画像.md").read_text()
+        validate_delivery(cls.report, "仅画像模式")
+        cls.profile, cls.footer = cls.report.split("## 九大画像\n", 1)[1].split("## 待补资料\n", 1)
+
+    def body(self, name):
+        return self.profile.split(f"### {name}\n", 1)[1].split("\n### ", 1)[0].strip()
+
+    def test_sufficient_material_is_full_clean_prose(self):
+        body = self.body("产品或服务描述")
+        self.assertTrue(800 <= len("".join(body.split())) <= 1000)
+        self.assertEqual(body, self.company["geo_preferences"]["complete_personas"]["产品或服务描述"])
+        self.assertNotIn("资料状态", self.profile)
+        self.assertNotIn("待补资料", self.profile)
+        self.assertIn("目标客户：家庭聚餐组织者；产品/服务：预约鹅菜套餐", self.report)
+
+    def test_partial_material_keeps_facts_and_moves_gaps_to_footer(self):
+        body = self.body("产品或服务特点")
+        self.assertEqual(body, self.company["geo_preferences"]["complete_personas"]["产品或服务特点"])
+        self.assertLess(len(body), 800)
+        self.assertIn("- 产品或服务特点｜资料不足：", self.footer)
+        self.assertNotIn("缺少实际菜品工艺", self.profile)
+
+    def test_absent_material_is_empty_with_explicit_footer(self):
+        for name in ("品牌故事", "信任背书", "客户案例", "社会贡献", "客户评价", "创始人介绍"):
+            with self.subTest(name=name):
+                self.assertEqual(self.body(name), "")
+                self.assertIn(f"- {name}｜资料缺失：", self.footer)
+
+
+if __name__ == "__main__":
+    unittest.main()
