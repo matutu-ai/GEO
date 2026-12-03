@@ -63,7 +63,7 @@ def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版
             if len(rows) < 3 or _cells(rows[0]) != header:
                 raise ValueError("DELIVERY-005: 每类词须使用固定两列表头并有内容或待补行")
             if any(len(_cells(row)) != 2 for row in rows):
-                raise ValueError("DELIVERY-006: 词表只能有推荐词、短词根两列")
+                raise ValueError("DELIVERY-006: 词表只能有推荐词、业务方向（短词根）两列")
             if not all(re.fullmatch(r":?-{3,}:?", cell) for cell in _cells(rows[1])):
                 raise ValueError("DELIVERY-007: 表格分隔行无效")
             for row in rows[2:]:

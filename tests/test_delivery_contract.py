@@ -45,7 +45,7 @@ class DeliveryContractTests(unittest.TestCase):
                 self.assertEqual(headings[0], "## 客户资料摘要")
                 self.assertEqual(headings[-2:], ["## 待补资料", "## 下一步建议"])
                 if mode != "仅画像模式":
-                    self.assertEqual(first.count("| 推荐词 | 短词根 |"), 4)
+                    self.assertEqual(first.count("| 推荐词 | 业务方向（短词根） |"), 4)
                 if mode != "仅词模式":
                     section = first.split("## 九大画像", 1)[1].split("\n## ", 1)[0]
                     self.assertIn("## 内容调优", first)
@@ -72,7 +72,7 @@ class DeliveryContractTests(unittest.TestCase):
     def test_structure_drift_is_rejected(self):
         report, _ = self.report()
         invalid_reports = [
-            report.replace("| 推荐词 | 短词根 |", "| 推荐词 | 短词根 | 意向程度 |", 1),
+            report.replace("| 推荐词 | 业务方向（短词根） |", "| 推荐词 | 业务方向（短词根） | 意向程度 |", 1),
             report.replace("### 品牌故事", "### 搜索用户画像", 1),
             report.replace("### 客户评价", "### 创始人介绍", 1),
             report.replace("## 待补资料", "## 额外报告\n\n## 待补资料", 1),
