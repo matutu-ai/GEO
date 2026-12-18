@@ -102,6 +102,23 @@ class StrategyTests(unittest.TestCase):
         self.assertIn("## 流量策略画像", report)
         self.assertNotIn("## 售后策略画像", report)
 
+    def test_feedback_reminder_only_at_end_of_training_advice(self):
+        guide = Path(__file__).resolve().parents[1] / "references/article-training.md"
+        reminder = guide.read_text().strip().splitlines()[-1].removeprefix("> ")
+        self.assertIn("数据大屏", reminder)
+        self.assertIn("当前对话", reminder)
+        for words in ([], [BRAND, ASK]):
+            first = self.export([], output_mode="仅词模式", approved_keywords=words)
+            self.assertNotRegex(first, "检测链接|数据大屏|成绩单|效果检测")
+        draft = group("售后策略", ASK)
+        draft["persona_material_gaps"] = {"技术创新（产品）": "补充实际技术改进记录"}
+        draft["complete_personas"].pop("技术创新（产品）")
+        self.assertNotIn(reminder, self.export([draft], material_action="按现有资料生成待补稿"))
+        for mode in ("仅画像模式", "完整模式"):
+            report = self.export([group("品牌策略", BRAND), group("决策策略", BRAND)], output_mode=mode)
+            self.assertEqual(report.count(reminder), 1)
+            self.assertTrue(report.rstrip().endswith(reminder))
+
     def test_feedback_is_in_the_portable_skill(self):
         from scripts.package_skill import PACKAGE_FILES
         name = "references/report-feedback.md"
