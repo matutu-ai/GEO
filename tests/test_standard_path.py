@@ -188,7 +188,7 @@ class StandardPathTests(unittest.TestCase):
                 self.assertIn(f"### {kind}\n", content)
             for purpose in ("训练品牌识别", "匹配使用场景", "训练业务需求", "训练明确需求"):
                 self.assertIn(purpose, content)
-            self.assertNotIn("## 九大画像", content)
+            self.assertNotIn("## 流量策略画像", content)
             self.assertIn("本轮候选词，等待选择", content)
             self.assertNotIn("你的选择", content)
 
@@ -221,7 +221,11 @@ class StandardPathTests(unittest.TestCase):
             generated = {item["keyword"] for item in matrix["keywords"] if item["keyword_origin"] == "SYSTEM_RECOMMENDED"}
             self.assertIn("测试企业（仅验收数据） 工业设备服务", generated)
             search = [item for item in matrix["keywords"] if item["keyword_type"] == "搜索词"]
-            self.assertTrue(all("车间设备改造" in item["keyword"] and "工业设备" in item["keyword"] for item in search))
+            # Scope includes both confirmed scenarios and the confirmed audience.
+            self.assertEqual({item["keyword"] for item in search}, {
+                "车间设备改造前的采购评估 工业设备方案", "车间设备改造 工业设备方案",
+                "工业设备方案", "工业企业 工业设备方案",
+            })
             self.assertFalse(any("用工业设备服务解决" in word or "零售怎么选" in word for word in generated))
             self.assertTrue(any(item["keyword_origin"] == "CLIENT_REQUESTED" and item["keyword"] == "工业设备方案怎么选" for item in matrix["keywords"]))
             content = (output / "GEO 关键词与画像.md").read_text(encoding="utf-8")
@@ -296,7 +300,7 @@ class StandardPathTests(unittest.TestCase):
             typed = [item["keyword"] for item in artifacts["keyword_matrix"]["keywords"] if item["keyword_type"] == kind]
             self.assertGreaterEqual(len(typed), 1)
             self.assertEqual(len(typed), len({word.rstrip("？?") for word in typed}))
-        self.assertNotIn("## 九大画像", report)
+        self.assertNotIn("## 流量策略画像", report)
 
     def test_18b_vertical_report_requires_complete_business_facts(self):
         company = load_json("complete-v4-company.json")
@@ -317,14 +321,14 @@ class StandardPathTests(unittest.TestCase):
     def test_18d_output_modes_do_not_leak_other_sections(self):
         from core.standard_renderer import render_standard
         for mode, included, excluded in (
-            ("仅词模式", "## 四类关键词", ("## 九大画像",)),
-            ("仅画像模式", "## 九大画像", ("## 四类关键词",)),
+            ("仅词模式", "## 四类关键词", ("## 流量策略画像",)),
+            ("仅画像模式", "## 流量策略画像", ("## 四类关键词",)),
             ("完整模式", "## 四类关键词", ()),
         ):
             company = load_json("complete-v4-company.json")
             company["geo_preferences"] = {
                 "output_mode": mode, "delivery_mode": "完整版",
-                "approved_keywords": [company["company_name"]] if mode != "仅词模式" else [],
+                "approved_keywords": ["工业设备方案怎么选"] if mode != "仅词模式" else [],
             }
             if mode != "仅词模式":
                 company["geo_preferences"]["complete_personas"] = {
@@ -338,7 +342,7 @@ class StandardPathTests(unittest.TestCase):
             self.assertNotIn("## 六类词根", report)
             self.assertNotIn("## 核心词根画像卡", report)
             if mode == "完整模式":
-                self.assertIn("## 九大画像", report)
+                self.assertIn("## 流量策略画像", report)
             for section in excluded:
                 self.assertNotIn(section, report)
 
@@ -347,7 +351,7 @@ class StandardPathTests(unittest.TestCase):
         company = load_json("complete-v4-company.json")
         company["geo_preferences"] = {
             "output_mode": "仅画像模式", "delivery_mode": "完整版",
-            "approved_keywords": [company["company_name"]],
+            "approved_keywords": ["工业设备方案怎么选"],
         }
         with self.assertRaises(StandardPathBlocked) as context:
             StandardPathPipeline().run(load_json("geo-bd-handoff-v1.json"), company)
@@ -362,7 +366,7 @@ class StandardPathTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             render_standard(Path(directory), artifacts)
             report = (Path(directory) / "GEO 关键词与画像.md").read_text(encoding="utf-8")
-        self.assertIn("画像范围：品牌画像；交付状态：完整版", report)
+        self.assertIn("画像范围：业务画像｜工业设备服务；交付状态：完整版", report)
         self.assertIn(complete_text, report)
 
     def test_18db_complete_persona_rejects_content_over_1000_chars(self):
@@ -370,7 +374,7 @@ class StandardPathTests(unittest.TestCase):
         company["geo_preferences"] = {
             "output_mode": "仅画像模式",
             "delivery_mode": "完整版",
-            "approved_keywords": [company["company_name"]],
+            "approved_keywords": ["工业设备方案怎么选"],
             "complete_personas": {name: "超长画像内容" * 180 for name in PERSONA_UNITS},
         }
         with self.assertRaises(StandardPathBlocked):
@@ -393,7 +397,7 @@ class StandardPathTests(unittest.TestCase):
             render_standard(Path(directory), artifacts)
             report = (Path(directory) / "GEO 关键词与画像.md").read_text(encoding="utf-8")
         self.assertIn("AI搜索获客", report)
-        self.assertNotIn("## 九大画像", report)
+        self.assertNotIn("## 流量策略画像", report)
         self.assertNotIn("深圳", "\n".join(search_and_answers))
 
     def test_18f_client_keywords_are_not_truncated_by_a_fixed_limit(self):
@@ -406,7 +410,8 @@ class StandardPathTests(unittest.TestCase):
             item["keyword"] for item in artifacts["keyword_matrix"]["keywords"]
             if item["keyword_origin"] == "CLIENT_REQUESTED"
         }
-        self.assertEqual(included, {f"客户词{i}" for i in range(13)})
+        # The fixture also supplies an explicit question through user_intents.
+        self.assertEqual(included, {f"客户词{i}" for i in range(13)} | {"工业设备方案怎么选"})
 
     def test_19_legacy_interactive_still_passes(self):
         with tempfile.TemporaryDirectory() as directory:

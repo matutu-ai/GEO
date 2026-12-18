@@ -24,7 +24,7 @@ class DeliveryContractTests(unittest.TestCase):
         preferences["output_mode"] = mode
         preferences.setdefault("delivery_mode", "完整版")
         if mode != "仅词模式":
-            preferences.setdefault("approved_keywords", [company["company_name"]])
+            preferences.setdefault("approved_keywords", ["工业设备方案怎么选"])
             preferences.setdefault("complete_personas", {
                 name: name + "仅用于字数验收的合成文本。" * 68 for name in PERSONA_UNITS
             })
@@ -47,7 +47,7 @@ class DeliveryContractTests(unittest.TestCase):
                 if mode != "仅画像模式":
                     self.assertEqual(first.count("| 推荐词 | 业务方向（短词根） |"), 4)
                 if mode != "仅词模式":
-                    section = first.split("## 九大画像", 1)[1].split("\n## ", 1)[0]
+                    section = first.split("## 流量策略画像", 1)[1].split("\n## ", 1)[0]
                     self.assertIn("## 内容调优", first)
                     self.assertEqual(len(re.findall(r"^### .+", section, re.M)), 9)
                     self.assertRegex(section, r"画像核心关键词：[^\n]+。")
@@ -128,7 +128,7 @@ class DeliveryContractTests(unittest.TestCase):
         report, artifacts = self.report("仅画像模式", company)
         self.assertIn(bodies["产品或服务描述"], report)
         self.assertIn("已确认有设备交付项目。", report)
-        section = report.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
+        section = report.split("## 流量策略画像\n", 1)[1].split("\n## ", 1)[0]
         self.assertNotIn("资料状态", section)
         self.assertNotIn("缺少项目背景", section)
         self.assertEqual(section.split("### 创始人介绍\n", 1)[1].strip(), "")
@@ -228,7 +228,7 @@ class DeliveryContractTests(unittest.TestCase):
             render_standard(Path(directory), artifacts)
             report = (Path(directory) / "GEO 关键词与画像.md").read_text(encoding="utf-8")
         validate_delivery(report)
-        self.assertNotIn("## 九大画像", report)
+        self.assertNotIn("## 流量策略画像", report)
         self.assertNotIn("意向程度", report)
         self.assertIn("补充你想做的词", report)
 
@@ -289,12 +289,12 @@ class DeliveryContractTests(unittest.TestCase):
             validate_delivery(report, "仅画像模式", "完整版")
             self.assertNotIn("## 四类关键词", report)
             self.assertIn(f"本轮已选词：{word}。", report)
-            self.assertIn("业务画像｜工业设备服务" if vertical else "画像范围：品牌画像", report)
+            self.assertIn("业务画像｜工业设备服务", report)
 
     def test_combined_export_does_not_recommend_unselected_words(self):
         report, artifacts = self.report()
         approved = artifacts["guided_next_steps"]["keyword_review"]["approved"]
-        section = report.split("## 四类关键词", 1)[1].split("## 九大画像", 1)[0]
+        section = report.split("## 四类关键词", 1)[1].split("## 流量策略画像", 1)[0]
         for item in artifacts["keyword_matrix"]["keywords"]:
             if item["keyword"] not in approved:
                 self.assertNotIn(f"| {item['keyword']} |", section)

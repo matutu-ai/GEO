@@ -4,7 +4,7 @@ import re
 
 from core.keyword_terms import confirmed_region_terms
 from core.profile_keywords import choose_profile_keywords
-from scripts.check_delivery import delivery_template, validate_delivery
+from scripts.check_delivery import delivery_template, profile_blocks, profile_fields, validate_delivery
 
 
 STANDARD_OUTPUTS = ("GEO 关键词与画像.md",)
@@ -61,7 +61,9 @@ def render_standard(output_dir, artifacts):
     vertical = selected if context["vertical_business_requested"] else ""
     output_mode = context.get("output_mode", "仅词模式")
     delivery_mode = guidance["delivery_mode"]
-    template = delivery_template(output_mode)
+    groups = context.get("profile_groups", [])
+    strategies = [group["strategy"] for group in groups] or ["流量策略"]
+    template = delivery_template(output_mode, strategies)
     regions = confirmed_region_terms(sources.get("service_regions", {}).get("value", []))
     excluded = set(guidance["keyword_review"]["excluded"])
     approved = guidance["keyword_review"]["approved"]
@@ -82,11 +84,13 @@ def render_standard(output_dir, artifacts):
                 continue
             keywords.append(item)
 
+    active_lines = list(dict.fromkeys(group["business_line"] for group in groups))
+    scope_label = "、".join(active_lines) or selected
     slots = {
         "company": _cell(company),
         "summary": "\n".join([
             f"- 主体：{_cell(company)}；主营业务：{_cell(vertical or _text(businesses))}。",
-            f"- 本轮选词业务：{_cell(selected)}；定位：{_cell(values['positioning'])}。",
+            f"- 本轮选词业务：{_cell(scope_label)}；定位：{_cell(values['positioning'])}。",
             f"- 目标客户：{_cell('待核对指定业务人群' if vertical and len(businesses) > 1 else _text(values['target_customers']))}；产品/服务：{_cell('待核对指定业务产品' if vertical and len(businesses) > 1 else _text(artifacts['product_context']['products']))}。",
             f"- 输出模式：{output_mode}。",
         ]),
@@ -94,14 +98,6 @@ def render_standard(output_dir, artifacts):
             "本轮候选词，等待选择；推荐不代表平台热度或 AI 推荐结果。"
             if output_mode == "仅词模式" else "以下仅列本轮已选词；推荐不代表平台热度或 AI 推荐结果。"
         ),
-        "profile_scope": f"业务画像｜{_cell(vertical)}" if vertical else "品牌画像",
-        "delivery_mode": delivery_mode,
-        "selected_terms": "；".join(_cell(word) for word in approved),
-        "profile_core_keywords": "、".join(choose_profile_keywords(
-            company, businesses, artifacts["product_context"]["products"], approved,
-            artifacts["keyword_matrix"]["keywords"], vertical,
-            context.get("profile_core_keywords"),
-        )) if output_mode != "仅词模式" else "",
         "next_step": _cell(guidance["next_prompt"]),
     }
     for kind, slot in KEYWORD_SLOTS.items():
@@ -116,7 +112,7 @@ def render_standard(output_dir, artifacts):
         slots[slot] = "\n".join(rows) or ("| 本轮未选 | — |" if output_mode == "完整模式" else "| 待补 | — |")
     if output_mode == "仅词模式":
         first_by_type = {
-            kind: next((item["keyword"] for item in keywords if item["keyword_type"] == kind), "")
+            kind: next((item["keyword"] for item in keywords if item["keyword_type"] == kind and item["business_line"] == selected), "")
             for kind in KEYWORD_SLOTS
         }
         combination = [
@@ -129,23 +125,50 @@ def render_standard(output_dir, artifacts):
                 + "。请按本轮目标选词；未明确选择的候选词不会进入画像。"
             )
     if output_mode != "仅词模式":
-        profile_template = template.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
-        names = re.findall(r"^### (.+)$", profile_template, re.M)
-        personas = artifacts["persona_plan"]["personas"]
-        by_name = {item["name"]: item for item in personas}
-        if len(personas) != len(names) or set(by_name) != set(names):
-            raise ValueError("STANDARD_RENDER-004: persona names must match the fixed nine sections")
-        slots["profile_delivery_status"] = (
-            "待补资料稿" if any(item["unknown_content"] or item["status"] != "READY" for item in personas)
-            else "完整版"
-        )
-        for index, name in enumerate(names, start=1):
-            persona = by_name[name]
-            summary = _persona_summary(persona, True)
-            slots[f"persona_{index}"] = summary.replace("|", "\\|")
-            if persona["unknown_content"]:
-                state = "资料不足" if persona["confirmed_content"] else "资料缺失"
-                notes.append(f"{persona['name']}｜{state}：{'；'.join(persona['unknown_content'])}")
+        if not groups:
+            # Explicit V1 nine-field payloads are traffic-only.
+            personas = artifacts["persona_plan"]["personas"]
+            if (len(personas) != 9 or {p["name"] for p in personas} != set(profile_fields("流量策略"))):
+                raise ValueError("STANDARD_RENDER-004: 流量策略字段不完整")
+            line = next(item["business_line"] for item in artifacts["keyword_matrix"]["keywords"]
+                        if item["keyword"] in approved)
+            groups = [{
+                "strategy": "流量策略", "keywords": approved, "business_line": line,
+                "complete_personas": {p["name"]: _persona_summary(p, True) for p in personas},
+                "persona_material_gaps": {p["name"]: "；".join(p["unknown_content"])
+                                          for p in personas if p["unknown_content"]},
+                "profile_core_keywords": context.get("profile_core_keywords"),
+            }]
+        blocks = profile_blocks()
+        rendered = []
+        for index, group in enumerate(groups, 1):
+            strategy, words = group["strategy"], group["keywords"]
+            line = group["business_line"]
+            scope = f"业务画像｜{line}"
+            if "audience" in group:
+                scope = f"{line}｜{group['audience']}｜{group['need']}"
+            tag = f"[{index}] " if len(groups) > 1 else ""
+            gaps = group["persona_material_gaps"]
+            brand_scope = strategy in ("品牌策略", "决策策略")
+            profile = {
+                "profile_scope": tag + _cell(scope),
+                "profile_delivery_status": "待补资料稿" if gaps else "完整版",
+                "selected_terms": "；".join(_cell(word) for word in words),
+                "profile_core_keywords": "、".join(choose_profile_keywords(
+                    company, [line] if brand_scope else businesses,
+                    artifacts["product_context"]["products"] if len(businesses) == 1 else [], words,
+                    artifacts["keyword_matrix"]["keywords"], "" if brand_scope else line,
+                    group.get("profile_core_keywords"),
+                )),
+            }
+            for n, name in enumerate(profile_fields(strategy), 1):
+                body = group["complete_personas"].get(name, "").strip()
+                profile[f"persona_{n}"] = body
+                if name in gaps:
+                    state = "资料不足" if body else "资料缺失"
+                    notes.append(f"{tag}{name}｜{state}：{gaps[name]}")
+            rendered.append(re.sub(r"\{\{(\w+)\}\}", lambda m: profile[m[1]], blocks[strategy]))
+        template = template.replace("".join(blocks[name] for name in strategies), "".join(rendered), 1)
     slots["missing"] = "\n".join(f"- {note}" for note in dict.fromkeys(notes)) or "暂无待补资料。"
     report = re.sub(r"\{\{(\w+)\}\}", lambda match: slots[match[1]], template)
     validate_delivery(report, output_mode, delivery_mode)

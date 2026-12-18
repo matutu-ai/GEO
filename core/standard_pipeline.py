@@ -4,6 +4,7 @@ import json
 import re
 from copy import deepcopy
 
+from core.strategy_profiles import choice_prompt, prepare_groups
 from core.keyword_terms import compact_keyword_root, confirmed_region_terms, without_regions
 
 from validators.contract_validator import (
@@ -180,6 +181,12 @@ class StandardPathPipeline:
             intents = self._intent_strategy(prescription_intake, strategy, fact_packet)
             keywords = self._keyword_strategy(prescription_intake, strategy, intents, fact_packet)
             self._validate_keyword_selection(keywords, fact_packet)
+            try:
+                company_context["profile_groups"] = prepare_groups(
+                    self._preferences, keywords["keywords"], confirmed_businesses
+                )
+            except ValueError as exc:
+                raise StandardPathBlocked(f"STANDARD-025: {exc}") from exc
             personas = self._persona_strategy(prescription_intake, strategy, fact_packet)
             user_personas = self._user_persona_strategy(
                 prescription_intake, strategy, keywords, fact_packet
@@ -280,10 +287,10 @@ class StandardPathPipeline:
         if output_mode not in ("完整模式", "仅词模式", "仅画像模式"):
             raise StandardPathBlocked("STANDARD-014: output_mode must be 完整模式, 仅词模式 or 仅画像模式")
         if output_mode != "仅词模式" and delivery_mode != "完整版":
-            raise StandardPathBlocked("STANDARD-011: 所有画像固定九项，资料充足的每项800–1000字，请使用完整版")
+            raise StandardPathBlocked("STANDARD-011: 资料充足的每项800–1000字，请使用完整版")
         if "include_region_in_intent" in raw and not isinstance(raw["include_region_in_intent"], bool):
             raise StandardPathBlocked("STANDARD-017: include_region_in_intent must be a boolean")
-        list_fields = ("requested_keywords", "excluded_keywords", "approved_keywords", "user_personas", "profile_core_keywords")
+        list_fields = ("requested_keywords", "excluded_keywords", "approved_keywords", "user_personas", "profile_core_keywords", "profile_groups")
         for field in list_fields:
             if field in raw and not isinstance(raw[field], list):
                 raise StandardPathBlocked(f"STANDARD-012: geo_preferences.{field} must be an array")
@@ -291,7 +298,7 @@ class StandardPathPipeline:
         if any(not isinstance(word, str) or not word.strip() for word in approved):
             raise StandardPathBlocked("STANDARD-022: approved_keywords 只接受用户选定的非空推荐词原文")
         if output_mode != "仅词模式" and not approved:
-            raise StandardPathBlocked("STANDARD-022: 请先选词，再指定品牌画像或垂直业务画像；首次请用仅词模式")
+            raise StandardPathBlocked("STANDARD-022: 请先选词，再选择对应策略；首次请用仅词模式")
         complete_personas = raw.get("complete_personas", {})
         if not isinstance(complete_personas, dict):
             raise StandardPathBlocked("STANDARD-019: geo_preferences.complete_personas must be an object")
@@ -306,6 +313,8 @@ class StandardPathPipeline:
                        for v in material_gaps.values())):
             raise StandardPathBlocked("STANDARD-024: persona_material_gaps 须按九项名称填写具体缺失资料")
         return {
+            "profile_groups": deepcopy(raw.get("profile_groups", [])),
+            "material_action": raw.get("material_action"),
             "provided": "geo_preferences" in company_data,
             "delivery_mode": delivery_mode,
             "output_mode": output_mode,
@@ -526,7 +535,7 @@ class StandardPathPipeline:
             )
             intent_drafts = [
                 (f"{phrase}，需要{subject}", "意图场景词", subject)
-                for phrase in intent_scenarios
+                for phrase in intent_scenarios if phrase != subject
             ]
             drafts = [
                 (brand, "品牌词", brand),
@@ -646,6 +655,7 @@ class StandardPathPipeline:
         eligible = {
             item["keyword"] for item in keyword_payload["keywords"]
             if item["keyword"] not in excluded
+            and item["business_line"] in _text_items(facts["main_businesses"]["value"])
             and (not business or item["business_line"] == business)
             and not (item["keyword_type"] in ("搜索词", "问答词")
                      and any(region in item["keyword"] for region in regions))
@@ -721,7 +731,7 @@ class StandardPathPipeline:
                 "prescription_ids": prescription_ids,
                 "strategy_ids": strategy_ids,
             })
-        if self._preferences["output_mode"] != "仅词模式":
+        if self._preferences["output_mode"] != "仅词模式" and not self._preferences["profile_groups"]:
             invalid = [
                 f"{item['name']}={_content_length('；'.join(item['confirmed_content']))}字"
                 for item in personas
@@ -856,24 +866,26 @@ class StandardPathPipeline:
         preferences = self._preferences
         selecting = preferences["output_mode"] == "仅词模式"
         incomplete = not selecting and any(item["unknown_content"] for item in persona_payload["personas"])
+        if not selecting and preferences["profile_groups"]:
+            incomplete = any(group.get("persona_material_gaps") for group in preferences["profile_groups"])
         already_selected = bool(preferences["approved_keywords"])
         stage = "profile_choice" if selecting and already_selected else "keyword_selection" if selecting else "profile_materials_pending" if incomplete else "delivery_complete"
         next_prompt = (
-            "已记录所选词，请选择：品牌画像，或业务画像＋业务名称；九项中资料充足的每项800–1000字，不足项标具体缺口。"
+            choice_prompt(keyword_payload["keywords"], preferences["approved_keywords"])
             if selecting and already_selected else
-            "请选择已有词，或直接补充你想做的词（没有现成词也可描述需求），并指定品牌画像或业务画像＋业务名称；明确选定后生成九项画像，资料充足的每项800–1000字，不足项保留事实并标具体缺口。"
+            "请选择已有词，或直接补充你想做的词或需求。选定后将按业务、人群和需求推荐画像策略。"
             if selecting else
-            "下一步建议：前期选1个品牌词和2–3个业务搜索词。新闻媒体：单个品牌词包20篇、每个业务搜索词包20篇；商业媒体、第三方分站、自媒体等其他媒体：品牌词、搜索词、问答词、意图场景词中每个单独词包每周期100–200篇。请选择：1按此规划，2调整词或篇数，3暂缓。"
+            "下一步建议：前期选1个品牌词和2–3个业务搜索词。新闻媒体：单个品牌词包20篇、每个业务搜索词包20篇；商业媒体、第三方分站、自媒体等其他媒体：品牌词、搜索词、问答词、意图场景词中每个单独词包每周期100–200篇。可按此规划、调整或暂缓。训练后可提供检测链接，先查词，再定下一轮。"
         )
         if incomplete:
-            next_prompt = "本次画像含待补项，交付为待补资料稿。请按文末清单一次补充所缺资料，或指定先使用资料完整的板块；补齐后各项扩写至800–1000字，九项均完成后再交付完整版。"
+            next_prompt = "本次画像含待补项，交付为待补资料稿。请按文末清单一次补充所缺资料，或指定先使用资料完整的板块；补齐后各项扩写至800–1000字，该策略各项均完成后再交付完整版。"
         stages = [
             {
                 "stage_id": stage,
                 "name": "选词后生成画像" if selecting else "画像交付",
                 "status": "NEEDS_CONFIRMATION" if selecting or incomplete else "COMPLETE",
                 "prompt": next_prompt,
-                "recommendation": "一次选定词与画像范围；不逐词、逐板块重复确认。",
+                "recommendation": "选词后一次集中选择策略，不逐词、逐板块重复确认。",
                 "requires_user_confirmation": selecting or incomplete,
             },
         ]
@@ -904,7 +916,7 @@ class StandardPathPipeline:
             "optimization_directions": [
                 {
                     "priority": "P0",
-                    "title": "选词并指定画像范围" if selecting else "开展 GEO 训练与运营",
+                    "title": "选词后选择匹配策略" if selecting else "开展 GEO 训练与运营",
                     "reason": "候选词不是用户已选词；画像须绑定所选词。" if selecting else "已选词和画像可作为内容覆盖基础。",
                     "next_action": next_prompt,
                     "status": "NEEDS_CONFIRMATION" if selecting else "READY",
@@ -914,8 +926,8 @@ class StandardPathPipeline:
                 {
                     "skill": "geo-keyword-persona",
                     "when": "选词后生成画像" if selecting else "需要进入文章训练时",
-                    "reason": "沿用已选词和确认事实生成九项画像。" if selecting else "按已确认词包规划媒体类型与单个词包周期篇数。",
-                    "next_decision": "品牌画像或指定业务画像。" if selecting else "按此规划、调整词或篇数、暂缓。",
+                    "reason": "沿用已选词和确认事实生成所选策略画像。" if selecting else "按已确认词包规划媒体类型与单个词包周期篇数。",
+                    "next_decision": "按已选词和实际需求选择匹配策略。" if selecting else "按此规划、调整词或篇数、暂缓。",
                 },
             ],
         }

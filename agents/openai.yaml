@@ -1,4 +1,4 @@
 interface:
   display_name: "GEO 关键词与画像助手"
-  short_description: "按业务优先级动态推荐四类词，选定后生成九项品牌或业务画像"
-  default_prompt: "使用 $geo-keyword-persona，先按主营核心度与意向度分组推荐四类词，只展示推荐词与业务方向（短词根）；我确认词和画像范围后，再生成九项画像，每项800–1000字。词数按有效需求动态决定，不设固定上限。"
+  short_description: "先选词，再按需求选择四种画像策略，检测后查词并规划下一轮训练"
+  default_prompt: "使用 $geo-keyword-persona，先按业务和意向推荐四类词。选定后在临时对话中一次选择匹配策略，再按确认资料生成各组画像。收到检测链接时先查词，再给训练方向。"

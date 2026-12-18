@@ -21,7 +21,7 @@ class ProfileAcceptanceTests(unittest.TestCase):
             render_standard(Path(directory), artifacts)
             cls.report = (Path(directory) / "GEO 关键词与画像.md").read_text()
         validate_delivery(cls.report, "仅画像模式")
-        cls.profile = cls.report.split("## 九大画像\n", 1)[1].split("\n## ", 1)[0]
+        cls.profile = cls.report.split("## 流量策略画像\n", 1)[1].split("\n## ", 1)[0]
         cls.footer = cls.report.split("## 待补资料\n", 1)[1]
 
     def body(self, name):
