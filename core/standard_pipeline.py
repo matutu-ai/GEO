@@ -5,6 +5,7 @@ import re
 from copy import deepcopy
 
 from core.strategy_profiles import choice_prompt, prepare_groups
+from scripts.profile_readiness import readiness_prompt
 from core.keyword_terms import compact_keyword_root, confirmed_region_terms, without_regions
 
 from validators.contract_validator import (
@@ -314,6 +315,7 @@ class StandardPathPipeline:
             raise StandardPathBlocked("STANDARD-024: persona_material_gaps 须按九项名称填写具体缺失资料")
         return {
             "profile_groups": deepcopy(raw.get("profile_groups", [])),
+            "profile_assessments": raw.get("profile_assessments"),
             "material_action": raw.get("material_action"),
             "provided": "geo_preferences" in company_data,
             "delivery_mode": delivery_mode,
@@ -869,15 +871,26 @@ class StandardPathPipeline:
         if not selecting and preferences["profile_groups"]:
             incomplete = any(group.get("persona_material_gaps") for group in preferences["profile_groups"])
         already_selected = bool(preferences["approved_keywords"])
+        preview = ""
+        if preferences["profile_assessments"] is not None:
+            if not selecting:
+                raise StandardPathBlocked("STANDARD-026: 预判仅用于生成前，导出时请只提交本轮确认组")
+            try:
+                preview = readiness_prompt(preferences["profile_assessments"], keyword_payload["keywords"],
+                                           preferences["approved_keywords"])
+            except ValueError as exc:
+                raise StandardPathBlocked(f"STANDARD-026: {exc}") from exc
         stage = "profile_choice" if selecting and already_selected else "keyword_selection" if selecting else "profile_materials_pending" if incomplete else "delivery_complete"
         next_prompt = (
-            choice_prompt(keyword_payload["keywords"], preferences["approved_keywords"])
+            choice_prompt(keyword_payload["keywords"], preferences["approved_keywords"], assessed=bool(preview))
             if selecting and already_selected else
             "请选择已有词，或直接补充你想做的词或需求。选定后将按业务、人群和需求推荐画像策略。"
             if selecting else
             "下一步建议：前期选1个品牌词和2–3个业务搜索词。新闻媒体：单个品牌词包20篇、每个业务搜索词包20篇；商业媒体、第三方分站、自媒体等其他媒体：品牌词、搜索词、问答词、意图场景词中每个单独词包每周期100–200篇。可按此规划、调整或暂缓。"
             "等训练成绩单或数据大屏出来后，把分享链接发到当前对话即可。我会检查关键词、分析各平台表现，再给出下一轮训练建议。"
         )
+        if preview:
+            next_prompt = preview + "\n" + next_prompt
         if incomplete:
             next_prompt = "本次画像含待补项，交付为待补资料稿。请按文末清单一次补充所缺资料，或指定先使用资料完整的板块；补齐后各项扩写至800–1000字，该策略各项均完成后再交付完整版。"
         stages = [

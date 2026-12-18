@@ -3,6 +3,7 @@
 import re
 
 from core.keyword_terms import confirmed_region_terms
+from core.strategy_profiles import choice_prompt
 from core.profile_keywords import choose_profile_keywords
 from scripts.check_delivery import delivery_template, profile_blocks, profile_fields, validate_delivery
 
@@ -98,7 +99,9 @@ def render_standard(output_dir, artifacts):
             "本轮候选词，等待选择；推荐不代表平台热度或 AI 推荐结果。"
             if output_mode == "仅词模式" else "以下仅列本轮已选词；推荐不代表平台热度或 AI 推荐结果。"
         ),
-        "next_step": _cell(guidance["next_prompt"]),
+        # The detailed evidence preview belongs to the conversation only.
+        "next_step": _cell(choice_prompt(artifacts["keyword_matrix"]["keywords"], approved, assessed=True)
+                           if guidance["current_stage"] == "profile_choice" else guidance["next_prompt"]),
     }
     for kind, slot in KEYWORD_SLOTS.items():
         typed_keywords = [item for item in keywords if item["keyword_type"] == kind]

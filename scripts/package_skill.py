@@ -13,7 +13,7 @@ PACKAGE_FILES = (
     "references/keyword-rules.md", "references/template-guide.md",
     "references/article-training.md", "references/cross-ai-usage.md",
     "prompts/standard/00_quick_start.md",
-    "scripts/check_delivery.py", "references/report-feedback.md",
+    "scripts/check_delivery.py", "scripts/profile_readiness.py", "references/report-feedback.md",
 )
 
 

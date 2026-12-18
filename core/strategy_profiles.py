@@ -5,7 +5,7 @@ from copy import deepcopy
 from scripts.check_delivery import ROUTES, profile_fields, validate_profile_keywords
 
 
-def choice_prompt(items, approved):
+def choice_prompt(items, approved, assessed=False):
     choices = []
     for kind, strategies in ROUTES.items():
         words = [row["keyword"] for row in items if row["keyword_type"] == kind and row["keyword"] in approved]
@@ -14,7 +14,8 @@ def choice_prompt(items, approved):
             if len(strategies) == 2:
                 options += "或两者都选"
             choices.append(f"{kind}「{'、'.join(words)}」可选{options}")
-    return "已记录所选词。" + "。".join(choices) + "。可跳过本轮不做的词。"
+    hint = "" if assessed else "资料完整度待评估，先按原始资料核对各项，再优先推荐资料齐全的画像。"
+    return "已记录所选词。" + hint + "。".join(choices) + "。可跳过本轮不做的词。"
 
 
 def prepare_groups(preferences, items, businesses):

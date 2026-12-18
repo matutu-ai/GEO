@@ -56,6 +56,8 @@ def main():
             artifacts, _trace = StandardPathPipeline().run(handoff, data)
             if args.output.resolve() in {ROOT, ROOT.parent}:
                 raise StandardPathBlocked("OUTPUT-001: output directory must not be the repository or its parent")
+            if artifacts["guided_next_steps"]["current_stage"] == "profile_choice":
+                print(artifacts["guided_next_steps"]["next_prompt"])
             render_standard(args.output, artifacts)
             print(f"PASS: generated Prescription-driven Standard Path assets for {data['company_name']}")
             for path in sorted(args.output.iterdir()):
