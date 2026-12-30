@@ -199,6 +199,31 @@ class DeliveryContractTests(unittest.TestCase):
         self.assertNotIn("| 深圳工业设备服务商 |", report)
         self.assertIn("未纳入推荐：深圳工业设备服务商", report)
 
+    def test_internal_copy_is_rejected_before_writing_or_echoing_it(self):
+        _, artifacts = self.report("仅词模式")
+        root = Path(__file__).resolve().parents[1]
+        for name in ("SKILL.md", "references/keyword-rules.md", "references/template-guide.md",
+                     "prompts/standard/00_quick_start.md", "scripts/profile_readiness.py"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                source = (root / name).read_text(encoding="utf-8")
+                excerpt = "".join(source.split())[32:132]
+                artifacts["company_context"]["values"]["positioning"] = " ".join(excerpt)
+                with self.assertRaisesRegex(ValueError, "DELIVERY-018") as caught:
+                    render_standard(Path(directory), artifacts)
+                self.assertNotIn(excerpt[:12], "".join(str(caught.exception).split()))
+                self.assertFalse(list(Path(directory).iterdir()))
+
+    def test_customer_prompt_topics_and_public_reminder_remain_allowed(self):
+        root = Path(__file__).resolve().parents[1]
+        training = (root / "references/article-training.md").read_text(encoding="utf-8")
+        reminder = training.splitlines()[-1].removeprefix("> ")
+        for mode in ("仅词模式", "仅画像模式", "完整模式"):
+            report, _ = self.report(mode)
+            example = report.replace("## 客户资料摘要", "## 客户资料摘要\n\n- 虚构测试：分析客户自有提示词与文章框架，导出业务结果。")
+            if mode != "仅词模式":
+                example += "\n" + reminder
+            validate_delivery(example, mode)
+
     def test_standalone_bundle_can_validate_without_repository(self):
         report, _ = self.report()
         with tempfile.TemporaryDirectory() as directory:
@@ -212,6 +237,11 @@ class DeliveryContractTests(unittest.TestCase):
                                      "--output-mode", "完整模式", "--delivery-mode", "完整版"],
                                     cwd=root, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            internal = (target / "references/cross-ai-usage.md").read_text(encoding="utf-8")
+            case.write_text(report + "\n" + max(internal.splitlines(), key=len), encoding="utf-8")
+            blocked = subprocess.run(result.args, cwd=root, text=True, capture_output=True)
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("DELIVERY-018", blocked.stderr)
             with zipfile.ZipFile(archive) as bundle:
                 self.assertEqual(bundle.read("geo-keyword-persona/templates/delivery.md"),
                                  (target / "templates/delivery.md").read_bytes())

@@ -1,6 +1,6 @@
 # GEO 快速路由
 
-1. 默认读取 `templates/delivery.md` 和 `prompts/standard/00_quick_start.md`，固定交付格式并一次收集五项核心资料。
+1. 先遵守 [客户对话与导出边界](SKILL.md#客户对话与导出边界)，再读取 `templates/delivery.md` 和 `prompts/standard/00_quick_start.md`，固定交付格式并一次收集五项核心资料。
 2. 需要选词时读取 `references/keyword-rules.md`；需要画像时读取 `references/template-guide.md`。
 3. 首轮仅词模式，固定两列推荐词、短词根。等用户一次选词并选择画像范围后，进入仅画像模式；完整模式仅用于选定后明确要求合并导出。每轮只输出一份 Markdown。
 4. 品牌画像与指定业务画像二选一，同份给出可填表的画像核心关键词（最多10个，每个2–15字）及固定九项正文（资料充足的每项800–1000字）；不输出简约画像，也不默认同时出两套。

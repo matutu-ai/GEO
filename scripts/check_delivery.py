@@ -2,6 +2,7 @@
 
 import argparse
 import re
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -36,6 +37,35 @@ ROUTES = {
 PROFILE_HEADER = r"^## (品牌策略|决策策略|流量策略|售后策略)画像$"
 
 
+def _passages(text, width=64):
+    """Match long verbatim spans despite whitespace changes, never topic words."""
+    # The renderer escapes table separators when embedding user-provided text.
+    compact = "".join(text.split()).replace(r"\|", "|")
+    for i in range(len(compact) - width + 1):
+        yield compact[i:i + width]
+
+
+@lru_cache(maxsize=1)
+def _internal_passages():
+    # The delivery template contains required public paragraphs. Keep it out.
+    root = TEMPLATE.parents[1]
+    sources = (
+        "SKILL.md", "agents/openai.yaml", "prompts/standard/00_quick_start.md",
+        "references/keyword-rules.md", "references/template-guide.md",
+        "references/cross-ai-usage.md", "references/report-feedback.md",
+        "references/article-training.md", "scripts/profile_readiness.py",
+        "scripts/check_delivery.py",
+    )
+    passages = set()
+    for name in sources:
+        content = (root / name).read_text(encoding="utf-8")
+        if name.endswith(("00_quick_start.md", "article-training.md")):
+            # Quoted client questions and the scorecard reminder may be delivered.
+            content = "\n".join(line for line in content.splitlines() if not line.startswith(">"))
+        passages.update(_passages(content))
+    return passages
+
+
 def profile_blocks():
     text = TEMPLATE.read_text(encoding="utf-8").split("## 待补资料", 1)[0]
     matches = list(re.finditer(PROFILE_HEADER, text, re.M))
@@ -68,6 +98,8 @@ def _cells(row):
 
 
 def validate_delivery(text, output_mode="仅词模式", delivery_mode="完整版"):
+    if not _internal_passages().isdisjoint(_passages(text)):
+        raise ValueError("DELIVERY-018: 交付中含内部原文，请移除后重新检查")
     strategies = re.findall(PROFILE_HEADER, text, re.M)
     template = delivery_template(output_mode, strategies)
     if delivery_mode not in DELIVERY_MODES:
